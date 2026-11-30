@@ -1,13 +1,19 @@
 <script setup>
-import { ref, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 import ChoiceInput from './components/ChoiceInput.vue'
 import ToggleSwitch from './components/ToggleSwitch.vue'
+import { pickLanguage, translator } from './i18n.js'
+
+// The panel speaks the language of the phone holding it (src/i18n.js).
+const language = pickLanguage()
+const t = translator(language)
+document.documentElement.lang = language
 
 // Relative URLs: in production the panel is served by the Idleview app itself; in
 // development the Vite proxy in vite.config.js forwards /api to the app on port 8737.
 
-// Writes require the control token shown on the Idleview screen. Reads are open, but
-// an unpaired panel shows nothing but the pairing prompt.
+// Everything but the current photo needs the control token shown on the Idleview
+// screen, so an unpaired panel shows nothing but the pairing prompt.
 const TOKEN_KEY = 'idleviewControlToken'
 const token = ref(localStorage.getItem(TOKEN_KEY) || '')
 const tokenInput = ref('')
@@ -39,6 +45,14 @@ const backgroundRef = ref(null)
 // the token, so they cannot be plain <img src> URLs).
 const library = ref([])
 const uploading = ref('')
+
+// What the screen reports about itself: version, a newer release, where it is.
+const status = ref(null)
+
+// The place search for the screen's location.
+const placeQuery = ref('')
+const places = ref(null)
+const searchingPlaces = ref(false)
 
 // Which sections are open, remembered per browser. Same key the panel used before, so
 // a saved preference carries over. Missing sections start open.
@@ -93,12 +107,18 @@ const timeOptions = [
   { value: '24h', label: '14:30' },
   { value: '12h', label: '2:30 PM' }
 ]
-// Shown as examples of what the screen will print, not as DD/MM/YYYY codes.
-const dateOptions = [
-  { value: 'dmy', label: '26 Apr' },
-  { value: 'mdy', label: 'Apr 26' },
-  { value: 'ymd', label: '2026 Apr' }
-]
+// Shown as examples of what the screen will print, not as DD/MM/YYYY codes - so in the
+// screen's language, the way core/src/i18n.rs abbreviates April.
+const APRIL = { en: 'Apr', ro: 'apr.', de: 'Apr.', fr: 'avr.', es: 'abr' }
+const dateOptions = computed(() => {
+  const screen = settings.value?.units.language
+  const april = APRIL[screen] || APRIL.en
+  return [
+    { value: 'dmy', label: `${screen === 'de' ? '26.' : '26'} ${april}` },
+    { value: 'mdy', label: `${april} 26` },
+    { value: 'ymd', label: `2026 ${april}` }
+  ]
+})
 const windOptions = [
   { value: 'kmh', label: 'km/h' },
   { value: 'mph', label: 'mph' },
@@ -106,7 +126,15 @@ const windOptions = [
 ]
 const sourceOptions = [
   { value: 'unsplash', label: 'Unsplash' },
-  { value: 'local', label: 'My photos' }
+  { value: 'local', label: t('my_photos') }
+]
+// Each language in its own words, so it can be found by someone who reads only that one.
+const languageOptions = [
+  { value: 'en', label: 'English' },
+  { value: 'ro', label: 'Română' },
+  { value: 'de', label: 'Deutsch' },
+  { value: 'fr', label: 'Français' },
+  { value: 'es', label: 'Español' }
 ]
 const intervalOptions = [
   { value: 15, label: '15 min' },
@@ -116,15 +144,9 @@ const intervalOptions = [
 ]
 
 const showToggles = [
-  { key: 'show_clock', label: 'Clock' },
-  { key: 'show_weekday', label: 'Day of the week' },
-  { key: 'show_date', label: 'Date' },
-  { key: 'show_location', label: 'Location' },
-  { key: 'show_temperature', label: 'Temperature' },
-  { key: 'show_sunrise_sunset', label: 'Sunrise and sunset' },
-  { key: 'show_precipitation_cloudiness', label: 'Rain and clouds' },
-  { key: 'show_humidity_wind', label: 'Humidity and wind' }
-]
+  'show_clock', 'show_weekday', 'show_date', 'show_location', 'show_temperature',
+  'show_sunrise_sunset', 'show_precipitation_cloudiness', 'show_humidity_wind'
+].map(key => ({ key, label: t(key) }))
 
 const notify = (text, kind = 'ok') => {
   notice.value = { text, kind }
@@ -135,20 +157,32 @@ const notify = (text, kind = 'ok') => {
 const loadSettings = async () => {
   try {
     connectionError.value = false
-    const response = await fetch('/api/settings')
-    if (!response.ok) throw new Error(`Failed to fetch settings: ${response.status}`)
+    const response = await authedFetch('/api/settings')
 
     applyingServerState = true
     settings.value = await response.json()
     // Let the watcher see the new values land before it may fire again, otherwise
     // applying server state would immediately queue a save of that same state.
     await nextTick()
+    loadStatus()
   } catch (error) {
-    console.error('Error loading settings:', error)
-    connectionError.value = true
+    // A rejected token has already sent the panel back to pairing.
+    if (error.message !== 'unauthorized') {
+      console.error('Error loading settings:', error)
+      connectionError.value = true
+    }
   } finally {
     applyingServerState = false
     isLoading.value = false
+  }
+}
+
+const loadStatus = async () => {
+  try {
+    status.value = await (await authedFetch('/api/status')).json()
+  } catch (error) {
+    // Only extra information: the settings work without it.
+    if (error.message !== 'unauthorized') console.error('Error loading the status:', error)
   }
 }
 
@@ -198,10 +232,10 @@ const authedFetch = async (path, options = {}) => {
 
   if (response.status === 401) {
     needsToken.value = true
-    tokenError.value = 'That token was rejected. Check the one shown on the Idleview screen.'
+    tokenError.value = t('token_rejected')
     throw new Error('unauthorized')
   }
-  if (response.status === 413) throw new Error('That photo is too large (30 MB at most).')
+  if (response.status === 413) throw new Error(t('photo_too_large'))
   if (!response.ok) {
     // The server explains itself ("not an image", "library is full") - show that.
     const body = await response.json().catch(() => null)
@@ -215,11 +249,11 @@ const authedFetch = async (path, options = {}) => {
 const saveSettings = async () => {
   try {
     await authedFetch('/api/settings', { method: 'PATCH', body: JSON.stringify(settings.value) })
-    notify('Saved · the screen is updated')
+    notify(t('saved'))
   } catch (error) {
     if (error.message === 'unauthorized') return
     console.error('Error saving settings:', error)
-    notify("Couldn't save. Is the screen on?", 'error')
+    notify(t('save_failed'), 'error')
   }
 }
 
@@ -231,17 +265,34 @@ watch(settings, () => {
 }, { deep: true })
 
 const resetSettings = async () => {
-  if (!(await confirmWith('Put every setting back to its default?', 'Reset'))) return
+  if (!(await confirmWith(t('reset_confirm'), t('reset')))) return
   try {
     await authedFetch('/api/settings/reset', { method: 'POST' })
     await loadSettings()
-    notify('Settings reset · the screen is updated')
+    notify(t('reset_done'))
   } catch (error) {
-    if (error.message !== 'unauthorized') notify("Couldn't reset. Is the screen on?", 'error')
+    if (error.message !== 'unauthorized') notify(t('reset_failed'), 'error')
   }
 }
 
 // ===== The user's own photos =====
+
+// Run `task` over `items` with at most `limit` in flight. A library of 200 photos would
+// otherwise ask a small screen computer for 200 thumbnails at once.
+const mapLimited = async (items, limit, task) => {
+  const results = new Array(items.length)
+  let next = 0
+  const worker = async () => {
+    while (next < items.length) {
+      const index = next++
+      results[index] = await task(items[index])
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker))
+  return results
+}
+
+const THUMBNAILS_AT_ONCE = 6
 
 const loadLibrary = async () => {
   if (needsToken.value || !token.value) return
@@ -249,15 +300,45 @@ const loadLibrary = async () => {
     const ids = await (await authedFetch('/api/photos')).json()
     // Keep thumbnails already fetched; fetch only new ones, free the removed ones.
     const known = new Map(library.value.map(item => [item.id, item.thumb]))
-    const items = await Promise.all(ids.map(async id => {
+    const items = await mapLimited(ids, THUMBNAILS_AT_ONCE, async id => {
       if (known.has(id)) return { id, thumb: known.get(id) }
       const blob = await (await authedFetch(`/api/photos/${id}/thumb`)).blob()
       return { id, thumb: URL.createObjectURL(blob) }
-    }))
+    })
     known.forEach((thumb, id) => { if (!ids.includes(id)) URL.revokeObjectURL(thumb) })
     library.value = items
   } catch (error) {
     if (error.message !== 'unauthorized') console.error('Error loading your photos:', error)
+  }
+}
+
+// The screen keeps photos at 2560 px on the long edge at most (src-tauri/src/library.rs).
+const MAX_EDGE = 2560
+
+// Phones take 12-50 MP photos. Shrinking one here, before it crosses the Wi-Fi, sends a
+// fraction of the bytes and spares a small screen computer the decoding. The server
+// still checks and re-encodes everything, so this is only a courtesy: anything that
+// goes wrong (an old browser, an odd file) sends the original instead.
+const shrinkForUpload = async (file) => {
+  if (typeof createImageBitmap !== 'function') return file
+  try {
+    // 'from-image' turns the picture upright by its EXIF orientation, which the
+    // re-encoded copy no longer carries.
+    const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' })
+    const scale = MAX_EDGE / Math.max(bitmap.width, bitmap.height)
+    if (scale >= 1) {
+      bitmap.close()
+      return file
+    }
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.round(bitmap.width * scale)
+    canvas.height = Math.round(bitmap.height * scale)
+    canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+    bitmap.close()
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.92))
+    return blob || file
+  } catch {
+    return file
   }
 }
 
@@ -269,12 +350,13 @@ const addPhotos = async (event) => {
   let added = 0
 
   for (const [index, file] of files.entries()) {
-    uploading.value = `Adding ${index + 1} of ${files.length}…`
+    uploading.value = t('adding', { index: index + 1, count: files.length })
     try {
+      const body = await shrinkForUpload(file)
       await authedFetch('/api/photos', {
         method: 'POST',
-        body: file,
-        headers: { 'Content-Type': file.type || 'application/octet-stream' }
+        body,
+        headers: { 'Content-Type': body.type || 'application/octet-stream' }
       })
       added++
     } catch (error) {
@@ -285,25 +367,25 @@ const addPhotos = async (event) => {
 
   uploading.value = ''
   await loadLibrary()
-  if (added) notify(added === 1 ? 'Photo added' : `${added} photos added`)
+  if (added) notify(added === 1 ? t('photo_added') : t('photos_added', { count: added }))
 }
 
 const removePhoto = async (item) => {
-  if (!(await confirmWith('Remove this photo from the screen?', 'Remove', item.thumb))) return
+  if (!(await confirmWith(t('remove_photo_confirm'), t('remove'), item.thumb))) return
   const id = item.id
   try {
     await authedFetch(`/api/photos/${id}`, { method: 'DELETE' })
     await loadLibrary()
-    notify('Photo removed')
+    notify(t('photo_removed'))
   } catch (error) {
-    if (error.message !== 'unauthorized') notify("Couldn't remove it. Is the screen on?", 'error')
+    if (error.message !== 'unauthorized') notify(t('remove_failed'), 'error')
   }
 }
 
 const nextPhoto = async () => {
   try {
     await authedFetch('/api/photos/next', { method: 'POST' })
-    notify('Showing the next photo')
+    notify(t('next_photo_shown'))
   } catch (error) {
     if (error.message !== 'unauthorized') notify(error.message, 'error')
   }
@@ -312,6 +394,83 @@ const nextPhoto = async () => {
 watch(() => settings.value?.photos.source, (source) => {
   if (source === 'local') loadLibrary()
 })
+
+// ===== Where the screen is =====
+
+const searchPlaces = async () => {
+  const name = placeQuery.value.trim()
+  if (name.length < 2) return
+  searchingPlaces.value = true
+  try {
+    places.value = await (await authedFetch(`/api/places?name=${encodeURIComponent(name)}`)).json()
+  } catch (error) {
+    if (error.message !== 'unauthorized') notify(error.message, 'error')
+  } finally {
+    searchingPlaces.value = false
+  }
+}
+
+const choosePlace = (place) => {
+  settings.value.location = {
+    mode: 'manual',
+    name: place.name,
+    latitude: place.latitude,
+    longitude: place.longitude,
+    country: place.country
+  }
+  places.value = null
+  placeQuery.value = ''
+}
+
+// The chosen place is kept, so switching back to it later needs no new search.
+const findLocationAutomatically = () => {
+  settings.value.location.mode = 'auto'
+}
+
+// ===== Pairing =====
+
+// For a lost phone: a new token unpairs every device but this one.
+const unpairOthers = async () => {
+  const sure = await confirmWith(t('unpair_others_confirm'), t('unpair_others_action'))
+  if (!sure) return
+  try {
+    const { token: fresh } = await (await authedFetch('/api/auth/rotate', { method: 'POST' })).json()
+    token.value = fresh
+    localStorage.setItem(TOKEN_KEY, fresh)
+    notify(t('unpaired_others'))
+  } catch (error) {
+    if (error.message !== 'unauthorized') notify(t('action_failed'), 'error')
+  }
+}
+
+// ===== Updates =====
+
+// Set from the moment an install is asked for until it fails (success restarts the
+// screen, and with it this panel's connection).
+const updating = ref(false)
+
+const installUpdate = async () => {
+  updating.value = true
+  try {
+    await authedFetch('/api/update/install', { method: 'POST' })
+    notify(t('update_downloading'))
+  } catch (error) {
+    updating.value = false
+    if (error.message !== 'unauthorized') notify(t('update_failed', { error: error.message }), 'error')
+  }
+}
+
+// The stages the screen reports while it updates itself (`update-progress` events).
+const updateProgress = (data) => {
+  if (data.stage === 'failed') {
+    updating.value = false
+    notify(t('update_failed', { error: data.error || '' }), 'error')
+  } else if (data.stage === 'installing') {
+    notify(t('update_installing'))
+  } else if (data.stage === 'restarting') {
+    notify(t('update_restarting'))
+  }
+}
 
 const checkToken = async (candidate) => {
   const response = await fetch('/api/auth/check', { headers: { 'X-Idleview-Token': candidate } })
@@ -326,7 +485,7 @@ const submitToken = async () => {
 
   try {
     if (!(await checkToken(candidate))) {
-      tokenError.value = 'That token was rejected. Check the one shown on the Idleview screen.'
+      tokenError.value = t('token_rejected')
       return
     }
     token.value = candidate
@@ -337,7 +496,7 @@ const submitToken = async () => {
     await loadSettings()
   } catch (error) {
     console.error('Error verifying token:', error)
-    tokenError.value = 'Could not reach Idleview.'
+    tokenError.value = t('could_not_reach')
   }
 }
 
@@ -349,8 +508,8 @@ const unpair = () => {
   tokenError.value = ''
 }
 
-// Pair first, then load: reads are open server-side, so this ordering is what keeps
-// settings off an unpaired phone.
+// Pair first, then load: the server refuses settings without the token, and asking
+// first would only collect a 401.
 // Opened by scanning the screen's QR code: the token is in the fragment (#token=...),
 // which browsers never send to the server. Take it, then wipe it from the address bar
 // and the history entry so it is not left lying around.
@@ -369,7 +528,7 @@ const start = async () => {
         token.value = tokenFromLink
         localStorage.setItem(TOKEN_KEY, tokenFromLink)
       } else {
-        tokenError.value = 'That QR code is out of date. Scan the one on the screen now.'
+        tokenError.value = t('qr_outdated')
       }
     }
     if (token.value && (await checkToken(token.value))) {
@@ -386,9 +545,24 @@ const start = async () => {
 }
 
 let events = null
+// Set while the event stream is down. Whatever changed meanwhile (the screen restarted,
+// another panel saved) was never heard, so it is re-read once the stream is back.
+let reconnecting = false
+
+const resync = () => {
+  loadPhoto()
+  if (needsToken.value || !token.value) return
+  loadSettings()
+  loadLibrary()
+}
 
 const listen = () => {
   events = new EventSource('/api/events')
+  events.onopen = () => {
+    if (!reconnecting) return
+    reconnecting = false
+    resync()
+  }
   events.onmessage = (event) => {
     try {
       const data = JSON.parse(event.data)
@@ -396,6 +570,8 @@ const listen = () => {
         loadPhoto()
       } else if (data.type === 'photos-updated') {
         loadLibrary()
+      } else if (data.type === 'update-progress') {
+        updateProgress(data)
       } else if (data.type === 'settings-updated' && !needsToken.value && data.origin !== clientId) {
         loadSettings()
       }
@@ -405,6 +581,7 @@ const listen = () => {
   }
   events.onerror = () => {
     events.close()
+    reconnecting = true
     setTimeout(listen, 5000)
   }
 }
@@ -429,46 +606,86 @@ onBeforeUnmount(() => {
       <h1>Idleview</h1>
     </header>
 
-    <div v-if="isLoading" class="card state">Connecting…</div>
+    <div v-if="isLoading" class="card state">{{ t('connecting') }}</div>
 
     <div v-else-if="connectionError" class="card state">
-      <p class="error">Can't reach the Idleview screen.</p>
-      <p>Make sure it is switched on and on the same Wi-Fi as this device.</p>
-      <button class="btn btn-primary" @click="start">Try again</button>
+      <p class="error">{{ t('cant_reach') }}</p>
+      <p>{{ t('same_wifi') }}</p>
+      <button class="btn btn-primary" @click="start">{{ t('try_again') }}</button>
     </div>
 
     <section v-else-if="needsToken" class="card pairing-panel">
-      <h2>Pair with your screen</h2>
-      <p>
-        Type the token shown in the corner of the Idleview screen. It appears for 30
-        seconds after the screen starts, or press <strong>T</strong> on its keyboard.
-      </p>
+      <h2>{{ t('pair_title') }}</h2>
+      <p>{{ t('pair_intro') }}</p>
       <form class="pairing-form" @submit.prevent="submitToken">
         <input
           v-model="tokenInput"
           class="pairing-input"
-          placeholder="e.g. K7PMX2QD"
+          :placeholder="t('token_example')"
           autocomplete="off"
           autocapitalize="characters"
           spellcheck="false"
-          aria-label="Control token"
+          :aria-label="t('token_label')"
         />
-        <button type="submit" class="btn btn-primary" :disabled="!tokenInput.trim()">Pair</button>
+        <button type="submit" class="btn btn-primary" :disabled="!tokenInput.trim()">{{ t('pair') }}</button>
       </form>
       <p v-if="tokenError" class="error">{{ tokenError }}</p>
     </section>
 
     <main v-else-if="settings">
       <details class="card" :open="isOpen('units')" @toggle="rememberSection('units', $event)">
-        <summary><h2>Units</h2></summary>
-        <ChoiceInput label="Temperature" v-model="settings.units.temperature_unit" :options="temperatureOptions" />
-        <ChoiceInput label="Clock" v-model="settings.units.time_format" :options="timeOptions" />
-        <ChoiceInput label="Date" v-model="settings.units.date_format" :options="dateOptions" />
-        <ChoiceInput label="Wind" v-model="settings.units.wind_speed_unit" :options="windOptions" />
+        <summary><h2>{{ t('section_units') }}</h2></summary>
+        <ChoiceInput :label="t('screen_language')" v-model="settings.units.language" :options="languageOptions" />
+        <ChoiceInput :label="t('temperature')" v-model="settings.units.temperature_unit" :options="temperatureOptions" />
+        <ChoiceInput :label="t('clock')" v-model="settings.units.time_format" :options="timeOptions" />
+        <ChoiceInput :label="t('date')" v-model="settings.units.date_format" :options="dateOptions" />
+        <ChoiceInput :label="t('wind')" v-model="settings.units.wind_speed_unit" :options="windOptions" />
+      </details>
+
+      <details class="card" :open="isOpen('location')" @toggle="rememberSection('location', $event)">
+        <summary><h2>{{ t('section_location') }}</h2></summary>
+        <p v-if="settings.location.mode === 'manual'" class="hint location-now">
+          {{ t('location_manual') }} <strong>{{ settings.location.name }}</strong>
+        </p>
+        <template v-else>
+          <p class="hint location-now">
+            {{ t('location_auto') }} <strong>{{ status?.location || '…' }}</strong>
+          </p>
+          <p class="hint">{{ t('location_auto_hint') }}</p>
+        </template>
+        <form class="place-search" @submit.prevent="searchPlaces">
+          <input
+            v-model="placeQuery"
+            class="text-input"
+            :placeholder="t('search_city')"
+            :aria-label="t('search_city')"
+            autocomplete="off"
+          />
+          <button type="submit" class="btn btn-primary" :disabled="placeQuery.trim().length < 2 || searchingPlaces">
+            {{ searchingPlaces ? t('searching') : t('search') }}
+          </button>
+        </form>
+        <ul v-if="places" class="places">
+          <li v-if="!places.length" class="hint">{{ t('no_place') }}</li>
+          <li v-for="place in places" :key="`${place.latitude},${place.longitude}`">
+            <button type="button" class="place" @click="choosePlace(place)">
+              <strong>{{ place.name }}</strong>
+              <span v-if="place.detail">{{ place.detail }}</span>
+            </button>
+          </li>
+        </ul>
+        <button
+          v-if="settings.location.mode === 'manual'"
+          type="button"
+          class="btn next"
+          @click="findLocationAutomatically"
+        >
+          {{ t('find_automatically') }}
+        </button>
       </details>
 
       <details class="card" :open="isOpen('display')" @toggle="rememberSection('display', $event)">
-        <summary><h2>Show on screen</h2></summary>
+        <summary><h2>{{ t('section_display') }}</h2></summary>
         <ToggleSwitch
           v-for="toggle in showToggles"
           :key="toggle.key"
@@ -478,48 +695,67 @@ onBeforeUnmount(() => {
       </details>
 
       <details class="card" :open="isOpen('photos')" @toggle="rememberSection('photos', $event)">
-        <summary><h2>Photos</h2></summary>
-        <ChoiceInput label="Photos from" v-model="settings.photos.source" :options="sourceOptions" />
+        <summary><h2>{{ t('section_photos') }}</h2></summary>
+        <ChoiceInput :label="t('photos_from')" v-model="settings.photos.source" :options="sourceOptions" />
 
         <div v-if="settings.photos.source === 'local'" class="library">
-          <p v-if="!library.length" class="hint">
-            No photos yet. Until you add some the screen stays dark &mdash; Unsplash is not
-            used in this mode.
-          </p>
+          <p v-if="!library.length" class="hint">{{ t('no_photos') }}</p>
           <div v-else class="grid">
             <figure v-for="item in library" :key="item.id">
               <img :src="item.thumb" alt="" />
-              <button type="button" class="remove" aria-label="Remove this photo" @click="removePhoto(item)">×</button>
+              <button type="button" class="remove" :aria-label="t('remove_this_photo')" @click="removePhoto(item)">×</button>
             </figure>
           </div>
           <div class="library-actions">
             <button v-if="library.length > 1" type="button" class="btn next" @click="nextPhoto">
-              Next photo
+              {{ t('next_photo') }}
             </button>
             <label class="btn btn-primary add" :class="{ busy: uploading }">
-              {{ uploading || 'Add photos' }}
+              {{ uploading || t('add_photos') }}
               <input type="file" accept="image/jpeg,image/png,image/webp" multiple hidden
                 :disabled="!!uploading" @change="addPhotos" />
             </label>
           </div>
         </div>
 
-        <ChoiceInput label="New photo every" v-model="settings.photos.refresh_interval" :options="intervalOptions" />
+        <ChoiceInput :label="t('photo_every')" v-model="settings.photos.refresh_interval" :options="intervalOptions" />
         <ToggleSwitch
           v-if="settings.photos.source !== 'local'"
-          label="Holiday photos (Christmas, New Year, Halloween)"
+          :label="t('holiday_photos')"
           v-model="settings.photos.enable_festive_queries"
         />
       </details>
 
+      <details class="card" :open="isOpen('system')" @toggle="rememberSection('system', $event)">
+        <summary><h2>{{ t('section_system') }}</h2></summary>
+        <ToggleSwitch :label="t('keep_screen_on')" v-model="settings.system.keep_screen_on" />
+        <ToggleSwitch :label="t('launch_at_login')" v-model="settings.system.launch_at_login" />
+        <p v-if="status && !status.launch_at_login_supported" class="hint">{{ t('launch_at_login_dev') }}</p>
+      </details>
+
       <footer>
         <p v-if="photo?.author" class="credit">
-          Photo by <a :href="photo.author_url" target="_blank" rel="noopener">{{ photo.author }}</a> on Unsplash
+          {{ t('credit_by') }} <a :href="photo.author_url" target="_blank" rel="noopener">{{ photo.author }}</a> {{ t('credit_on') }}
         </p>
-        <div class="footer-actions">
-          <button class="btn" @click="resetSettings">Reset to defaults</button>
-          <button class="btn" @click="unpair">Unpair this device</button>
+        <div v-if="status?.update" class="update">
+          <span>{{ t('update_out', { version: status.update.version }) }}</span>
+          <button
+            v-if="status.can_install_update"
+            type="button"
+            class="btn btn-primary"
+            :disabled="updating"
+            @click="installUpdate"
+          >
+            {{ t('install_update') }}
+          </button>
+          <a v-else :href="status.update.url" target="_blank" rel="noopener">{{ t('get_it') }}</a>
         </div>
+        <div class="footer-actions">
+          <button class="btn" @click="resetSettings">{{ t('reset_defaults') }}</button>
+          <button class="btn" @click="unpair">{{ t('unpair_this') }}</button>
+          <button class="btn" @click="unpairOthers">{{ t('unpair_others') }}</button>
+        </div>
+        <p v-if="status?.version" class="version">{{ t('version', { version: status.version }) }}</p>
       </footer>
     </main>
   </div>
@@ -530,13 +766,94 @@ onBeforeUnmount(() => {
     <img v-if="dialog.image" :src="dialog.image" alt="" class="confirm-image" />
     <p>{{ dialog.text }}</p>
     <div class="confirm-actions">
-      <button type="button" class="btn" @click="answer(false)">Cancel</button>
+      <button type="button" class="btn" @click="answer(false)">{{ t('cancel') }}</button>
       <button type="button" class="btn btn-danger" @click="answer(true)">{{ dialog.action }}</button>
     </div>
   </dialog>
 </template>
 
 <style scoped>
+.location-now {
+  margin-top: 0.5rem;
+}
+
+.place-search {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.75rem;
+}
+
+.text-input {
+  flex: 1;
+  min-width: 10rem;
+  padding: 0.7rem 1rem;
+  font-size: 1rem;
+  border: 2px solid #ddd;
+  border-radius: 10px;
+}
+
+.text-input:focus {
+  outline: none;
+  border-color: #2196f3;
+}
+
+.place-search .btn {
+  flex: 0 0 auto;
+}
+
+.places {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 0.75rem;
+}
+
+.place {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.1rem;
+  width: 100%;
+  min-height: 44px;
+  padding: 0.6rem 0.75rem;
+  border: none;
+  border-bottom: 1px solid #eee;
+  background: none;
+  text-align: left;
+  font: inherit;
+  color: #2c3e50;
+  cursor: pointer;
+}
+
+.place:hover,
+.place:focus-visible {
+  background: #f1f3f5;
+}
+
+.place span {
+  font-size: 0.85rem;
+  color: #666;
+}
+
+.update {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  background: rgba(255, 255, 255, 0.9);
+  color: #2c3e50;
+  border-radius: 10px;
+  padding: 0.6rem 0.9rem;
+  margin-bottom: 1rem;
+}
+
+.version {
+  font-size: 0.8rem;
+  opacity: 0.75;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+}
+
 .background {
   position: fixed;
   inset: -10%;
