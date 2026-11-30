@@ -791,6 +791,8 @@ onBeforeUnmount(() => {
   font-size: 1rem;
   border: 2px solid var(--field-line);
   border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
 }
 
 .text-input:focus {
@@ -849,7 +851,7 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 0.5rem 1rem;
-  background: rgba(255, 255, 255, 0.9);
+  background: var(--surface);
   color: var(--ink);
   border-radius: 10px;
   padding: 0.6rem 0.9rem;
@@ -861,25 +863,32 @@ footer .version {
   font-size: 0.8rem;
 }
 
+/* The photo on the screen right now, as a band at the top that fades into the paper. */
 .background {
-  position: fixed;
-  inset: -10%;
+  position: absolute;
+  inset: 0 0 auto;
+  height: 13rem;
   background: var(--ink) center / cover;
-  filter: blur(12px) brightness(0.75);
+  -webkit-mask-image: linear-gradient(to bottom, #000 45%, transparent);
+  mask-image: linear-gradient(to bottom, #000 45%, transparent);
   z-index: -1;
 }
 
 header {
-  text-align: center;
   color: var(--on-photo);
-  margin-bottom: 1rem;
+  padding-top: 2.5rem;
+  margin-bottom: 4rem;
 }
 
 h1 {
-  font-size: 2rem;
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: 3rem;
+  line-height: 1;
+  letter-spacing: -0.01em;
   margin: 0;
   color: var(--on-photo);
-  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.45);
 }
 
 .notice {
@@ -904,6 +913,7 @@ h1 {
 
 .confirm {
   border: none;
+  background: var(--surface);
   border-radius: 16px;
   padding: 1.25rem;
   width: min(22rem, calc(100vw - 2rem));
@@ -1022,12 +1032,18 @@ h1 {
   pointer-events: none;
 }
 
+/* Sections sit on the paper, split by a rule; no boxes. */
 .card {
+  border-top: 1px solid var(--line);
+  padding: 0.75rem 0 0.5rem;
+}
+
+.card.state,
+.card.pairing-panel {
+  border-top: none;
   background: var(--surface);
   border-radius: 14px;
-  padding: 1rem 1.25rem;
-  margin-bottom: 1rem;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.15);
+  padding: 1.25rem;
 }
 
 /* Native open/close: works with keyboard and screen readers, no script needed. */
@@ -1080,8 +1096,11 @@ summary h2 {
 }
 
 .card h2 {
-  font-size: 1.1rem;
-  margin: 0.25rem 0 0.25rem;
+  font-family: var(--serif);
+  font-style: italic;
+  font-weight: 400;
+  font-size: 1.6rem;
+  margin: 0.25rem 0;
   color: var(--ink);
 }
 
@@ -1110,6 +1129,8 @@ summary h2 {
   text-transform: uppercase;
   border: 2px solid var(--field-line);
   border-radius: 10px;
+  background: var(--paper);
+  color: var(--text);
 }
 
 .pairing-input:focus {
@@ -1130,24 +1151,21 @@ summary h2 {
 
 footer {
   margin-top: 1.5rem;
-  color: var(--on-photo);
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
 }
 
 .credit,
 .version {
   font-size: 0.9rem;
-  width: fit-content;
-  margin: 0 auto 1rem;
-  padding: 0.3rem 0.8rem;
-  border-radius: 999px;
-  background: var(--on-photo-ground);
-  color: var(--on-photo);
-  text-align: center;
+  margin: 0 0 1rem;
+  color: var(--muted);
 }
 
 /* A bigger tap area around the photographer's name, without moving the text. */
 .credit a {
-  color: var(--on-photo);
+  color: var(--ink);
   display: inline-block;
   padding: 0.7rem 0.2rem;
   margin: -0.7rem 0;
@@ -1167,12 +1185,12 @@ footer {
 }
 
 .footer-actions .btn {
-  background: rgba(255, 255, 255, 0.92);
+  background: var(--soft-strong);
   color: var(--text);
 }
 
 .footer-actions .btn:hover {
-  background: var(--surface);
+  background: var(--soft);
 }
 
 /* Unpairing locks a phone out until it scans the code again: set apart from Reset. */

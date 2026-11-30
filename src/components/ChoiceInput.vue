@@ -52,36 +52,36 @@ const id = computed(() => `choice-${props.label.toLowerCase().replace(/\s+/g, '-
   color: var(--text);
 }
 
+/* The options read as words; the chosen one is underlined, like a choice made in ink. */
 .choices {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  background: var(--soft);
-  border-radius: 12px;
-  padding: 3px;
-  gap: 2px;
+  column-gap: 1.1rem;
   min-width: 0;
 }
 
 button {
   border: none;
   background: transparent;
-  padding: 0.5rem 0.8rem;
-  border-radius: 9px;
-  font-size: 0.95rem;
+  padding: 0.5rem 0;
+  font-size: 1rem;
+  font-weight: 500;
   color: var(--muted);
   cursor: pointer;
   min-height: var(--tap);
-  min-width: var(--tap);
+  min-width: 2rem;
   white-space: nowrap;
-  transition: background-color 0.15s ease-out, color 0.15s ease-out;
+  transition: color 0.15s ease-out, box-shadow 0.15s ease-out;
+}
+
+button:hover {
+  color: var(--ink);
 }
 
 button.selected {
-  background: var(--surface);
   color: var(--accent-text);
-  font-weight: 600;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
+  box-shadow: inset 0 -2px 0 var(--accent);
 }
 
 button:focus-visible {
@@ -97,9 +97,8 @@ button:focus-visible {
     align-items: stretch;
   }
 
-  button {
-    flex: 1 1 auto;
-    padding-inline: 0.6rem;
+  .choices {
+    justify-content: flex-start;
   }
 }
 </style>

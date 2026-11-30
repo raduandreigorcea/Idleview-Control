@@ -1,24 +1,27 @@
-/* One palette for the whole panel. Components take every colour from here. */
+/* One palette for the whole panel, in the screen's identity: dark ink on paper, the
+   time's serif for headings. Components take every colour from here. */
 :root {
-  --ink: #2c3e50;          /* headings, strong text */
-  --text: #333;            /* body text */
-  --muted: #555;           /* hints, secondary text (7.4:1 on white) */
-  --line: #eee;            /* dividers between rows */
-  --field-line: #d0d7de;   /* input borders */
-  --surface: #fff;         /* cards */
-  --soft: #f1f3f5;         /* option groups, hovered rows */
-  --soft-strong: #e6eaee;  /* secondary buttons */
-  --accent: #1976d2;       /* buttons, switches, focus (white text on it: 4.6:1) */
-  --accent-hover: #1565c0;
-  --accent-text: #1565c0;  /* selected option text */
-  --danger: #c62828;
-  --success: #1b5e20;
-  --switch-off: #b0b8c0;
-  --chevron: #90a4ae;
-  --disabled-bg: #e0e4e8;
-  --disabled-text: #5f6b76;
+  --serif: 'Instrument Serif', Georgia, 'Times New Roman', serif;
+  --sans: 'Instrument Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --ink: #1b1922;          /* headings, strong text */
+  --text: #1b1922;         /* body text */
+  --muted: #5d5a66;        /* hints, unselected options (6:1 on the paper) */
+  --line: rgba(27, 25, 34, 0.12);  /* dividers between rows */
+  --field-line: #c9c6cf;   /* input borders */
+  --paper: #f4f3ef;        /* the page */
+  --surface: #fbfaf7;      /* fields, dialogs */
+  --soft: #eae8e2;         /* hovered rows */
+  --soft-strong: #e2e0d9;  /* secondary buttons */
+  --accent: #1b1922;       /* buttons, switches, focus, the chosen option */
+  --accent-hover: #3a3644;
+  --accent-text: #1b1922;
+  --danger: #b3261e;
+  --success: #1f5130;
+  --switch-off: #c9c6cf;
+  --chevron: #8a8794;
+  --disabled-bg: #e2e0d9;
+  --disabled-text: #6b6875;
   --on-photo: #fff;                       /* text straight over the background photo */
-  --on-photo-ground: rgba(0, 0, 0, 0.6);  /* behind small text over the photo */
   --shadow: 0 2px 10px rgba(0, 0, 0, 0.15);
   --tap: 44px;             /* smallest comfortable touch target */
   --gutter: 1rem;
@@ -38,8 +41,9 @@
    dialog, which sit outside .container. */
 body {
   margin: 0;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+  font-family: var(--sans);
   color: var(--text);
+  background: var(--paper);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
