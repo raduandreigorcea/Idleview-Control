@@ -752,8 +752,8 @@ onBeforeUnmount(() => {
         </div>
         <div class="footer-actions">
           <button class="btn" @click="resetSettings">{{ t('reset_defaults') }}</button>
-          <button class="btn" @click="unpair">{{ t('unpair_this') }}</button>
-          <button class="btn" @click="unpairOthers">{{ t('unpair_others') }}</button>
+          <button class="btn unpair" @click="unpair">{{ t('unpair_this') }}</button>
+          <button class="btn unpair" @click="unpairOthers">{{ t('unpair_others') }}</button>
         </div>
         <p v-if="status?.version" class="version">{{ t('version', { version: status.version }) }}</p>
       </footer>
@@ -789,17 +789,25 @@ onBeforeUnmount(() => {
   min-width: 10rem;
   padding: 0.7rem 1rem;
   font-size: 1rem;
-  border: 2px solid #ddd;
+  border: 2px solid var(--field-line);
   border-radius: 10px;
 }
 
 .text-input:focus {
   outline: none;
-  border-color: #2196f3;
+  border-color: var(--accent);
 }
 
 .place-search .btn {
-  flex: 0 0 auto;
+  /* Beside the field when there is room; the whole width when it wraps under it. */
+  flex: 1 0 auto;
+  max-width: 100%;
+}
+
+@media (min-width: 541px) {
+  .place-search .btn {
+    flex: 0 0 auto;
+  }
 }
 
 .places {
@@ -817,22 +825,22 @@ onBeforeUnmount(() => {
   min-height: 44px;
   padding: 0.6rem 0.75rem;
   border: none;
-  border-bottom: 1px solid #eee;
+  border-bottom: 1px solid var(--line);
   background: none;
   text-align: left;
   font: inherit;
-  color: #2c3e50;
+  color: var(--ink);
   cursor: pointer;
 }
 
 .place:hover,
 .place:focus-visible {
-  background: #f1f3f5;
+  background: var(--soft);
 }
 
 .place span {
   font-size: 0.85rem;
-  color: #666;
+  color: var(--muted);
 }
 
 .update {
@@ -842,36 +850,35 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   gap: 0.5rem 1rem;
   background: rgba(255, 255, 255, 0.9);
-  color: #2c3e50;
+  color: var(--ink);
   border-radius: 10px;
   padding: 0.6rem 0.9rem;
   margin-bottom: 1rem;
 }
 
-.version {
+footer .version {
+  margin: 1rem auto 0;
   font-size: 0.8rem;
-  opacity: 0.75;
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
 }
 
 .background {
   position: fixed;
   inset: -10%;
-  background: #2c3e50 center / cover;
+  background: var(--ink) center / cover;
   filter: blur(12px) brightness(0.75);
   z-index: -1;
 }
 
 header {
   text-align: center;
-  color: white;
+  color: var(--on-photo);
   margin-bottom: 1rem;
 }
 
 h1 {
   font-size: 2rem;
   margin: 0;
-  color: white;
+  color: var(--on-photo);
   text-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
 }
 
@@ -883,15 +890,15 @@ h1 {
   max-width: calc(100vw - 2rem);
   padding: 0.75rem 1.25rem;
   border-radius: 999px;
-  background: #1b5e20;
-  color: white;
+  background: var(--success);
+  color: #fff;
   font-weight: 500;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
   z-index: 10;
 }
 
 .notice.error {
-  background: #b71c1c;
+  background: var(--danger);
   border-radius: 12px;
 }
 
@@ -903,7 +910,7 @@ h1 {
   box-sizing: border-box;
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
   text-align: center;
-  color: #2c3e50;
+  color: var(--ink);
 }
 
 .confirm::backdrop {
@@ -945,17 +952,18 @@ h1 {
 }
 
 .confirm-actions .btn:not(.btn-danger) {
-  background: #eceff1;
-  color: #333;
+  background: var(--soft-strong);
+  color: var(--text);
 }
 
 .library {
   padding: 0.5rem 0 0.75rem;
-  border-bottom: 1px solid #eee;
+  border-bottom: 1px solid var(--line);
 }
 
 .hint {
-  color: #555;
+  color: var(--muted);
+  text-wrap: pretty;
   margin: 0.25rem 0 0.75rem;
 }
 
@@ -1005,8 +1013,8 @@ h1 {
 }
 
 .next {
-  background: #eceff1;
-  color: #333;
+  background: var(--soft-strong);
+  color: var(--text);
 }
 
 .add.busy {
@@ -1015,7 +1023,7 @@ h1 {
 }
 
 .card {
-  background: white;
+  background: var(--surface);
   border-radius: 14px;
   padding: 1rem 1.25rem;
   margin-bottom: 1rem;
@@ -1040,10 +1048,10 @@ summary::after {
   content: '';
   width: 0.55rem;
   height: 0.55rem;
-  border-right: 2px solid #90a4ae;
-  border-bottom: 2px solid #90a4ae;
+  border-right: 2px solid var(--chevron);
+  border-bottom: 2px solid var(--chevron);
   transform: rotate(45deg);
-  transition: transform 0.2s;
+  transition: transform 0.2s ease-out;
   margin-right: 0.25rem;
 }
 
@@ -1051,8 +1059,18 @@ details[open] > summary::after {
   transform: rotate(-135deg);
 }
 
+@media (prefers-reduced-motion: reduce) {
+  summary::after {
+    transition: none;
+  }
+
+  .confirm[open] {
+    animation: none;
+  }
+}
+
 summary:focus-visible {
-  outline: 2px solid #2196f3;
+  outline: 2px solid var(--accent);
   outline-offset: 4px;
   border-radius: 4px;
 }
@@ -1064,7 +1082,7 @@ summary h2 {
 .card h2 {
   font-size: 1.1rem;
   margin: 0.25rem 0 0.25rem;
-  color: #2c3e50;
+  color: var(--ink);
 }
 
 .state {
@@ -1073,7 +1091,7 @@ summary h2 {
 }
 
 .error {
-  color: #c62828;
+  color: var(--danger);
 }
 
 .pairing-form {
@@ -1090,13 +1108,13 @@ summary h2 {
   font-family: monospace;
   letter-spacing: 0.15em;
   text-transform: uppercase;
-  border: 2px solid #ddd;
+  border: 2px solid var(--field-line);
   border-radius: 10px;
 }
 
 .pairing-input:focus {
   outline: none;
-  border-color: #2196f3;
+  border-color: var(--accent);
 }
 
 .pairing-form .btn {
@@ -1111,29 +1129,54 @@ summary h2 {
 }
 
 footer {
-  border: none;
   margin-top: 1.5rem;
-  padding-top: 0;
-  color: white;
+  color: var(--on-photo);
 }
 
-.credit {
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+.credit,
+.version {
+  font-size: 0.9rem;
+  width: fit-content;
+  margin: 0 auto 1rem;
+  padding: 0.3rem 0.8rem;
+  border-radius: 999px;
+  background: var(--on-photo-ground);
+  color: var(--on-photo);
+  text-align: center;
 }
 
+/* A bigger tap area around the photographer's name, without moving the text. */
 .credit a {
-  color: white;
+  color: var(--on-photo);
+  display: inline-block;
+  padding: 0.7rem 0.2rem;
+  margin: -0.7rem 0;
+  text-underline-offset: 0.15em;
 }
 
 .footer-actions {
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr;
   gap: 0.75rem;
-  flex-wrap: wrap;
+}
+
+@media (min-width: 600px) {
+  .footer-actions {
+    grid-template-columns: repeat(3, 1fr);
+  }
 }
 
 .footer-actions .btn {
-  background: rgba(255, 255, 255, 0.9);
-  color: #333;
-  min-width: 10rem;
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--text);
+}
+
+.footer-actions .btn:hover {
+  background: var(--surface);
+}
+
+/* Unpairing locks a phone out until it scans the code again: set apart from Reset. */
+.footer-actions .btn.unpair {
+  color: var(--danger);
 }
 </style>

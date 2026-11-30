@@ -38,10 +38,9 @@ const id = computed(() => `choice-${props.label.toLowerCase().replace(/\s+/g, '-
   display: flex;
   justify-content: space-between;
   align-items: center;
-  flex-wrap: wrap;
   gap: 0.5rem 1rem;
   padding: 0.85rem 0;
-  border-bottom: 1px solid #eee;
+  border-bottom: 1px solid var(--line);
 }
 
 .setting-item:last-child {
@@ -50,37 +49,57 @@ const id = computed(() => `choice-${props.label.toLowerCase().replace(/\s+/g, '-
 
 .label {
   font-weight: 500;
-  color: #333;
+  color: var(--text);
 }
 
 .choices {
-  display: inline-flex;
-  background: #f1f3f5;
-  border-radius: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  background: var(--soft);
+  border-radius: 12px;
   padding: 3px;
   gap: 2px;
+  min-width: 0;
 }
 
 button {
   border: none;
   background: transparent;
   padding: 0.5rem 0.8rem;
-  border-radius: 8px;
+  border-radius: 9px;
   font-size: 0.95rem;
-  color: #555;
+  color: var(--muted);
   cursor: pointer;
-  min-height: 40px;
+  min-height: var(--tap);
+  min-width: var(--tap);
+  white-space: nowrap;
+  transition: background-color 0.15s ease-out, color 0.15s ease-out;
 }
 
 button.selected {
-  background: white;
-  color: #1565c0;
+  background: var(--surface);
+  color: var(--accent-text);
   font-weight: 600;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
 }
 
 button:focus-visible {
-  outline: 2px solid #2196f3;
+  outline: 2px solid var(--accent);
   outline-offset: 1px;
+}
+
+/* On a phone the options go under their label and share the card's full width,
+   breaking onto a second line rather than pushing the page off the screen. */
+@media (max-width: 540px) {
+  .setting-item {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  button {
+    flex: 1 1 auto;
+    padding-inline: 0.6rem;
+  }
 }
 </style>

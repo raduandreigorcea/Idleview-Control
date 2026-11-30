@@ -1,14 +1,45 @@
+/* One palette for the whole panel. Components take every colour from here. */
+:root {
+  --ink: #2c3e50;          /* headings, strong text */
+  --text: #333;            /* body text */
+  --muted: #555;           /* hints, secondary text (7.4:1 on white) */
+  --line: #eee;            /* dividers between rows */
+  --field-line: #d0d7de;   /* input borders */
+  --surface: #fff;         /* cards */
+  --soft: #f1f3f5;         /* option groups, hovered rows */
+  --soft-strong: #e6eaee;  /* secondary buttons */
+  --accent: #1976d2;       /* buttons, switches, focus (white text on it: 4.6:1) */
+  --accent-hover: #1565c0;
+  --accent-text: #1565c0;  /* selected option text */
+  --danger: #c62828;
+  --success: #1b5e20;
+  --switch-off: #b0b8c0;
+  --chevron: #90a4ae;
+  --disabled-bg: #e0e4e8;
+  --disabled-text: #5f6b76;
+  --on-photo: #fff;                       /* text straight over the background photo */
+  --on-photo-ground: rgba(0, 0, 0, 0.6);  /* behind small text over the photo */
+  --shadow: 0 2px 10px rgba(0, 0, 0, 0.15);
+  --tap: 44px;             /* smallest comfortable touch target */
+  --gutter: 1rem;
+}
+
+@media (min-width: 600px) {
+  :root {
+    --gutter: 2rem;
+  }
+}
+
 #app {
   min-height: 100vh;
-  padding: 0;
 }
 
 /* The font is set here, once, for everything - including the save notice and the
    dialog, which sit outside .container. */
 body {
   margin: 0;
-  padding: 0;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+  color: var(--text);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -20,239 +51,69 @@ select {
   font: inherit;
 }
 
-/* App Container */
+::selection {
+  background: var(--accent);
+  color: #fff;
+}
+
 .container {
   max-width: 800px;
   margin: 0 auto;
   /* Room at the bottom so the save notice never covers the last buttons. */
-  padding: 2rem 2rem 5rem;
-}
-
-/* Header */
-header {
-  text-align: center;
-  margin-bottom: 2rem;
-}
-
-h1 {
-  font-size: 2.5rem;
-  margin: 0 0 0.5rem 0;
-  color: #2c3e50;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.75rem;
-}
-
-.title-icon {
-  width: 40px;
-  height: 40px;
-}
-
-.subtitle {
-  font-size: 1.2rem;
-  color: #7f8c8d;
-  margin: 0;
-}
-
-/* Settings Groups */
-.settings-group {
-  background: white;
-  border-radius: 12px;
-  padding: 1.5rem;
-  margin-bottom: 1.5rem;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-}
-
-.settings-group h2 {
-  font-size: 1.5rem;
-  margin-bottom: 1rem;
-  color: #2c3e50;
-  border-bottom: 2px solid #3498db;
-  padding-bottom: 0.5rem;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.section-icon {
-  width: 24px;
-  height: 24px;
-}
-
-/* Buttons and Actions */
-.actions {
-  display: flex;
-  gap: 1rem;
-  flex-wrap: wrap;
-  justify-content: center;
-  padding: 2rem 1.5rem;
+  padding-block: 1.5rem 5rem;
+  padding-left: max(var(--gutter), env(safe-area-inset-left, 0px));
+  padding-right: max(var(--gutter), env(safe-area-inset-right, 0px));
 }
 
 .btn {
-  padding: 0.75rem 1.5rem;
-  border: none;
-  border-radius: 8px;
-  font-size: 1rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.3s;
-  flex: 1;
-  min-width: 180px;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 0.5rem;
+  box-sizing: border-box;
+  min-height: var(--tap);
+  padding: 0.6rem 1.25rem;
+  border: none;
+  border-radius: 10px;
+  background: var(--soft-strong);
+  color: var(--text);
+  font-size: 1rem;
+  font-weight: 500;
+  text-align: center;
+  cursor: pointer;
+  transition: background-color 0.15s ease-out, color 0.15s ease-out;
 }
 
-.btn-icon {
-  width: 18px;
-  height: 18px;
+.btn:hover {
+  background: var(--disabled-bg);
+}
+
+.btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .btn-primary {
-  background-color: #2196F3;
-  color: white;
-}
-
-.btn-primary .btn-icon {
-  filter: brightness(0) invert(1);
+  background: var(--accent);
+  color: #fff;
 }
 
 .btn-primary:hover {
-  background-color: #1976D2;
-  transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(33, 150, 243, 0.3);
-}
-
-.btn-secondary {
-  background-color: #f5f5f5;
-  color: #333;
-}
-
-.btn-secondary:hover {
-  background-color: #e0e0e0;
-  transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  background: var(--accent-hover);
 }
 
 .btn-danger {
-  background-color: #e74c3c;
-  color: white;
-}
-
-.btn-danger .btn-icon {
-  filter: brightness(0) invert(1);
+  background: var(--danger);
+  color: #fff;
 }
 
 .btn-danger:hover {
-  background-color: #c0392b;
-  transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(231, 76, 60, 0.3);
+  background: #b71c1c;
 }
 
-/* Status Messages */
-.messages-container {
-  position: fixed;
-  top: 20px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 1000;
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  min-width: 300px;
-  max-width: 500px;
-}
-
-.status-message {
-  text-align: center;
-  padding: 1rem 2rem;
-  background-color: #4CAF50;
-  color: white;
-  border-radius: 8px;
-  font-weight: 500;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-  animation: slideDown 0.3s ease-out;
-}
-
-.status-message.error {
-  background-color: #e74c3c;
-}
-
-.status-message.warning {
-  background-color: #f39c12;
-}
-
-@keyframes slideDown {
-  from {
-    opacity: 0;
-    transform: translateY(-20px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-/* Loading and Error States */
-.loading-state,
-.error-state {
-  text-align: center;
-  padding: 3rem 2rem;
-  background: white;
-  border-radius: 12px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-  margin: 2rem 0;
-}
-
-.loading-state p {
-  font-size: 1.2rem;
-  color: #7f8c8d;
-  margin: 0;
-}
-
-.error-state p {
-  font-size: 1.2rem;
-  color: #e74c3c;
-  margin: 0.5rem 0;
-}
-
-.error-state .error-details {
-  font-size: 1rem;
-  color: #7f8c8d;
-  margin-bottom: 1.5rem;
-}
-
-.error-state .btn {
-  margin: 0 auto;
-  display: flex;
-}
-
-/* Footer */
-footer {
-  text-align: center;
-  margin-top: 3rem;
-  padding-top: 2rem;
-  border-top: 1px solid #e0e0e0;
-  color: #7f8c8d;
-}
-
-/* Responsive Design */
-@media (max-width: 768px) {
-  .container {
-    padding: 1rem 1rem 5rem;
-  }
-
-  h1 {
-    font-size: 2rem;
-  }
-
-  .actions {
-    flex-direction: column;
-  }
-
-  .btn {
-    min-width: 100%;
-  }
+/* Disabled looks inactive, not broken: grey, still readable. */
+.btn:disabled,
+.btn:disabled:hover {
+  background: var(--disabled-bg);
+  color: var(--disabled-text);
+  cursor: default;
 }

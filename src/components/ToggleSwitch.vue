@@ -29,8 +29,10 @@ defineEmits(['update:modelValue'])
   justify-content: space-between;
   align-items: center;
   gap: 1rem;
+  min-height: var(--tap);
+  box-sizing: border-box;
   padding: 0.85rem 0;
-  border-bottom: 1px solid #eee;
+  border-bottom: 1px solid var(--line);
   cursor: pointer;
 }
 
@@ -40,7 +42,7 @@ defineEmits(['update:modelValue'])
 
 .setting-item > span:first-child {
   font-weight: 500;
-  color: #333;
+  color: var(--text);
 }
 
 .switch {
@@ -59,9 +61,9 @@ defineEmits(['update:modelValue'])
 .slider {
   position: absolute;
   inset: 0;
-  background-color: #ccc;
+  background-color: var(--switch-off);
   border-radius: 28px;
-  transition: 0.3s;
+  transition: background-color 0.2s ease-out;
 }
 
 .slider::before {
@@ -73,19 +75,28 @@ defineEmits(['update:modelValue'])
   bottom: 3px;
   background-color: white;
   border-radius: 50%;
-  transition: 0.3s;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  transition: transform 0.2s ease-out;
 }
 
 input:checked + .slider {
-  background-color: #2196f3;
+  background-color: var(--accent);
 }
 
 input:focus-visible + .slider {
-  outline: 2px solid #2196f3;
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
 input:checked + .slider::before {
   transform: translateX(20px);
+}
+
+/* Asked for less motion: the switch still changes colour and side, just at once. */
+@media (prefers-reduced-motion: reduce) {
+  .slider,
+  .slider::before {
+    transition: none;
+  }
 }
 </style>
