@@ -8,13 +8,15 @@ const VALID_TOKEN = 'K7PMX2QD'
 
 // The shape GET /api/settings returns.
 const settingsPayload = () => ({
-  units: { temperature_unit: 'celsius', time_format: '24h', date_format: 'dmy', wind_speed_unit: 'kmh' },
+  units: { temperature_unit: 'celsius', time_format: '24h', date_format: 'dmy', wind_speed_unit: 'kmh', language: 'en' },
   display: {
     show_clock: true, show_date: true, show_weekday: true, show_location: true,
     show_temperature: true, show_sunrise_sunset: true,
     show_precipitation_cloudiness: true, show_humidity_wind: true
   },
-  photos: { refresh_interval: 30, enable_festive_queries: true }
+  photos: { source: 'unsplash', refresh_interval: 30, enable_festive_queries: true },
+  location: { mode: 'auto', name: '', latitude: null, longitude: null, country: null },
+  system: { launch_at_login: false, keep_screen_on: true }
 })
 
 function installFetchStub() {
@@ -89,7 +91,7 @@ describe('pairing gate', () => {
     mount(App)
     await flushPromises()
 
-    // Reads are open server-side, so this ordering is what keeps settings off screen.
+    // The server would refuse anyway; asking first would only collect a 401.
     expect(calls.some(call => call.url.includes('/api/settings'))).toBe(false)
   })
 
@@ -254,7 +256,9 @@ describe('sections', () => {
     const { wrapper } = await mountPaired()
 
     const sections = wrapper.findAll('main details')
-    expect(sections.map(s => s.find('summary').text())).toEqual(['Units', 'Show on screen', 'Photos'])
+    expect(sections.map(s => s.find('summary').text())).toEqual([
+      'Language and units', 'Location', 'Show on screen', 'Photos', 'Screen computer'
+    ])
     expect(sections.every(s => s.element.open)).toBe(true)
   })
 
@@ -269,7 +273,7 @@ describe('sections', () => {
     // Next visit: Units stays closed, the others open.
     const { wrapper: again } = await mountPaired()
     const sections = again.findAll('main details').map(d => d.element.open)
-    expect(sections).toEqual([false, true, true])
+    expect(sections).toEqual([false, true, true, true, true])
   })
 
   it('has no way to ask the screen for a photo on demand', async () => {
@@ -413,5 +417,175 @@ describe('confirmation dialog', () => {
     await flushPromises()
     expect(deletes().map(call => call.url)).toEqual(['/api/photos/0123456789abcdef'])
     wrapper.unmount()
+  })
+})
+
+describe('reading needs the token too', () => {
+  it('asks for the settings with the token', async () => {
+    const { calls } = await mountPaired()
+    const read = calls.find(call => call.url === '/api/settings' && !call.options.method)
+    expect(read.options.headers['X-Idleview-Token']).toBe(VALID_TOKEN)
+  })
+})
+
+describe('location', () => {
+  it('saves a place picked from the search as the screen\'s location', async () => {
+    const { wrapper, calls, stub } = await mountPaired()
+    const fallback = stub.getMockImplementation()
+    stub.mockImplementation(async (url, options = {}) => {
+      if (url.startsWith('/api/places')) {
+        calls.push({ url, options })
+        return {
+          ok: true, status: 200, json: async () => [
+            { name: 'Cluj-Napoca', detail: 'Județul Cluj, România', latitude: 46.77, longitude: 23.6, country: 'RO' }
+          ]
+        }
+      }
+      return fallback(url, options)
+    })
+
+    await wrapper.find('.place-search input').setValue('Cluj')
+    await wrapper.find('.place-search').trigger('submit')
+    await flushPromises()
+    const search = calls.find(call => call.url.startsWith('/api/places'))
+    expect(search.url).toBe('/api/places?name=Cluj')
+    expect(search.options.headers['X-Idleview-Token']).toBe(VALID_TOKEN)
+
+    vi.useFakeTimers()
+    await wrapper.find('.place').trigger('click')
+    await flushPromises()
+    vi.advanceTimersByTime(400)
+    vi.useRealTimers()
+    await flushPromises()
+
+    const save = calls.find(call => call.options.method === 'PATCH')
+    expect(JSON.parse(save.options.body).location).toEqual({
+      mode: 'manual', name: 'Cluj-Napoca', latitude: 46.77, longitude: 23.6, country: 'RO'
+    })
+    expect(wrapper.text()).toContain('Showing the weather for Cluj-Napoca')
+  })
+})
+
+describe('unpairing other devices', () => {
+  beforeEach(() => {
+    HTMLDialogElement.prototype.showModal = function () { this.open = true }
+    HTMLDialogElement.prototype.close = function () { this.open = false; this.dispatchEvent(new Event('close')) }
+  })
+
+  it('replaces the token after confirming, and keeps this device paired with the new one', async () => {
+    const { wrapper, calls, stub } = await mountPaired()
+    const fallback = stub.getMockImplementation()
+    stub.mockImplementation(async (url, options = {}) => {
+      if (url === '/api/auth/rotate') {
+        calls.push({ url, options })
+        return { ok: true, status: 200, json: async () => ({ token: 'NEWTOKEN' }) }
+      }
+      return fallback(url, options)
+    })
+
+    await wrapper.findAll('button').find(b => b.text() === 'Unpair all other devices').trigger('click')
+    await wrapper.find('dialog.confirm').findAll('button').find(b => b.text() === 'Unpair others').trigger('click')
+    await flushPromises()
+
+    const rotate = calls.find(call => call.url === '/api/auth/rotate')
+    expect(rotate.options.method).toBe('POST')
+    expect(rotate.options.headers['X-Idleview-Token']).toBe(VALID_TOKEN)
+    expect(localStorage.getItem('idleviewControlToken')).toBe('NEWTOKEN')
+  })
+})
+
+describe('event stream', () => {
+  it('re-reads everything once the stream comes back after a drop', async () => {
+    const streams = []
+    globalThis.EventSource = class {
+      constructor() { streams.push(this) }
+      close() {}
+    }
+    vi.useFakeTimers()
+    const { calls } = await mountPaired()
+    const reads = () => calls.filter(call => call.url === '/api/settings' && !call.options.method).length
+    const before = reads()
+
+    // The first connection opening is not a reconnect: nothing is re-read.
+    streams[0].onopen()
+    await flushPromises()
+    expect(reads()).toBe(before)
+
+    streams[0].onerror()
+    vi.advanceTimersByTime(5000)
+    streams[1].onopen()
+    await flushPromises()
+    vi.useRealTimers()
+    expect(reads()).toBe(before + 1)
+  })
+})
+
+describe('thumbnails', () => {
+  it('fetches a big library a few at a time', async () => {
+    localStorage.setItem('idleviewControlToken', VALID_TOKEN)
+    globalThis.URL.createObjectURL = vi.fn(() => 'blob:thumb')
+    globalThis.URL.revokeObjectURL = vi.fn()
+    const ids = Array.from({ length: 30 }, (_, i) => i.toString(16).padStart(16, '0'))
+    let inFlight = 0
+    let most = 0
+    globalThis.fetch = vi.fn(async (url, options = {}) => {
+      if (url.includes('/api/auth/check')) return { ok: true, status: 200, json: async () => ({ ok: true }) }
+      if (url.includes('/api/settings')) {
+        const settings = settingsPayload()
+        settings.photos.source = 'local'
+        return { ok: true, status: 200, json: async () => settings }
+      }
+      if (url.endsWith('/thumb')) {
+        inFlight++
+        most = Math.max(most, inFlight)
+        await new Promise(resolve => setTimeout(resolve, 1))
+        inFlight--
+        return { ok: true, status: 200, blob: async () => new Blob(['x']) }
+      }
+      if (url === '/api/photos') return { ok: true, status: 200, json: async () => ids }
+      return { ok: true, status: 200, json: async () => null }
+    })
+
+    const wrapper = mount(App)
+    await vi.waitFor(() => expect(wrapper.findAll('.grid img')).toHaveLength(30))
+    expect(most).toBeLessThanOrEqual(6)
+    expect(most).toBeGreaterThan(1)
+  })
+})
+
+describe('updates', () => {
+  const mountWithStatus = async (status) => {
+    const context = await mountPaired()
+    const fallback = context.stub.getMockImplementation()
+    context.stub.mockImplementation(async (url, options = {}) => {
+      if (url === '/api/status') return { ok: true, status: 200, json: async () => status }
+      if (url === '/api/update/install') {
+        context.calls.push({ url, options })
+        return { ok: true, status: 202, json: async () => null }
+      }
+      return fallback(url, options)
+    })
+    await context.wrapper.vm.loadStatus()
+    await flushPromises()
+    return context
+  }
+
+  const update = { version: '1.2.0', url: 'https://github.com/raduandreigorcea/Idleview/releases/tag/v1.2.0' }
+
+  it('installs a newer release from the panel where the screen can update itself', async () => {
+    const { wrapper, calls } = await mountWithStatus({ version: '1.1.0', update, can_install_update: true })
+    expect(wrapper.text()).toContain('Idleview 1.2.0 is out.')
+
+    await wrapper.findAll('button').find(b => b.text() === 'Install and restart').trigger('click')
+    await flushPromises()
+    const install = calls.find(call => call.url === '/api/update/install')
+    expect(install.options.method).toBe('POST')
+    expect(install.options.headers['X-Idleview-Token']).toBe(VALID_TOKEN)
+  })
+
+  it('links to the release where it cannot (Linux packages)', async () => {
+    const { wrapper } = await mountWithStatus({ version: '1.1.0', update, can_install_update: false })
+    expect(wrapper.findAll('button').some(b => b.text() === 'Install and restart')).toBe(false)
+    expect(wrapper.find('.update a').attributes('href')).toBe(update.url)
   })
 })

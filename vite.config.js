@@ -32,6 +32,10 @@ export default defineConfig({
     }
   },
   test: {
-    environment: 'jsdom'
+    environment: 'jsdom',
+    // Node 25+ ships its own global `localStorage` (undefined without
+    // --localstorage-file), which shadows jsdom's and breaks every test that touches
+    // storage. Turning Node's off lets jsdom's through. Node 20 does not know the flag.
+    execArgv: Number(process.versions.node.split('.')[0]) >= 22 ? ['--no-experimental-webstorage'] : []
   }
 })
