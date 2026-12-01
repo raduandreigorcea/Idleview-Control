@@ -576,7 +576,7 @@ describe('updates', () => {
     const { wrapper, calls } = await mountWithStatus({ version: '1.1.0', update, can_install_update: true })
     expect(wrapper.text()).toContain('Idleview 1.2.0 is out.')
 
-    await wrapper.findAll('button').find(b => b.text() === 'Install and restart').trigger('click')
+    await wrapper.findAll('button').find(b => b.text() === 'Update now').trigger('click')
     await flushPromises()
     const install = calls.find(call => call.url === '/api/update/install')
     expect(install.options.method).toBe('POST')
@@ -585,7 +585,31 @@ describe('updates', () => {
 
   it('links to the release where it cannot (Linux packages)', async () => {
     const { wrapper } = await mountWithStatus({ version: '1.1.0', update, can_install_update: false })
-    expect(wrapper.findAll('button').some(b => b.text() === 'Install and restart')).toBe(false)
+    expect(wrapper.findAll('button').some(b => b.text() === 'Update now')).toBe(false)
+    expect(wrapper.find('.update a').attributes('href')).toBe(update.url)
+  })
+
+  it('puts the offer at the top of the panel, before the settings', async () => {
+    const { wrapper } = await mountWithStatus({ version: '1.1.0', update, can_install_update: true })
+    expect(wrapper.find('main').element.firstElementChild.classList.contains('update')).toBe(true)
+  })
+
+  it('hides a version put off for later, but offers the next one', async () => {
+    const { wrapper } = await mountWithStatus({ version: '1.1.0', update, can_install_update: true })
+    await wrapper.findAll('button').find(b => b.text() === 'Later').trigger('click')
+    expect(wrapper.find('.update').exists()).toBe(false)
+
+    const next = { version: '1.3.0', url: update.url.replace('1.2.0', '1.3.0') }
+    wrapper.vm.status = { version: '1.1.0', update: next, can_install_update: true }
+    await flushPromises()
+    expect(wrapper.text()).toContain('Idleview 1.3.0 is out.')
+  })
+
+  it('offers the release page once an install has failed', async () => {
+    const { wrapper } = await mountWithStatus({ version: '1.1.0', update, can_install_update: true })
+    expect(wrapper.find('.update a').exists()).toBe(false)
+    wrapper.vm.updateProgress({ stage: 'failed', error: 'no password' })
+    await flushPromises()
     expect(wrapper.find('.update a').attributes('href')).toBe(update.url)
   })
 })

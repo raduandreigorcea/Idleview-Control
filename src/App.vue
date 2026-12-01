@@ -448,6 +448,20 @@ const unpairOthers = async () => {
 // Set from the moment an install is asked for until it fails (success restarts the
 // screen, and with it this panel's connection).
 const updating = ref(false)
+// Once an install has failed, the release page is offered as well.
+const updateFailed = ref(false)
+
+// "Later" hides one version on this phone; the next release is offered again.
+const POSTPONED_KEY = 'idleview_update_postponed'
+const postponed = ref(localStorage.getItem(POSTPONED_KEY) || '')
+const offeredUpdate = computed(() => {
+  const update = status.value?.update
+  return update && (updating.value || update.version !== postponed.value) ? update : null
+})
+const postponeUpdate = () => {
+  postponed.value = status.value.update.version
+  localStorage.setItem(POSTPONED_KEY, postponed.value)
+}
 
 const installUpdate = async () => {
   updating.value = true
@@ -456,6 +470,7 @@ const installUpdate = async () => {
     notify(t('update_downloading'))
   } catch (error) {
     updating.value = false
+    updateFailed.value = true
     if (error.message !== 'unauthorized') notify(t('update_failed', { error: error.message }), 'error')
   }
 }
@@ -464,6 +479,7 @@ const installUpdate = async () => {
 const updateProgress = (data) => {
   if (data.stage === 'failed') {
     updating.value = false
+    updateFailed.value = true
     notify(t('update_failed', { error: data.error || '' }), 'error')
   } else if (data.stage === 'installing') {
     notify(t('update_installing'))
@@ -551,6 +567,7 @@ let reconnecting = false
 
 const resync = () => {
   loadPhoto()
+  loadStatus()
   if (needsToken.value || !token.value) return
   loadSettings()
   loadLibrary()
@@ -586,16 +603,24 @@ const listen = () => {
   }
 }
 
+// Coming back to the panel (a phone unlocked, a tab switched to) asks again, so a
+// release found meanwhile is offered without a reload.
+const onVisible = () => {
+  if (document.visibilityState === 'visible' && token.value && !needsToken.value) loadStatus()
+}
+
 onMounted(() => {
   start()
   loadPhoto()
   listen()
+  document.addEventListener('visibilitychange', onVisible)
 })
 
 onBeforeUnmount(() => {
   clearTimeout(saveTimer)
   clearTimeout(noticeTimer)
   events?.close()
+  document.removeEventListener('visibilitychange', onVisible)
 })
 </script>
 
@@ -633,6 +658,30 @@ onBeforeUnmount(() => {
     </section>
 
     <main v-else-if="settings">
+      <!-- A newer release: the screen installs it once someone here accepts. -->
+      <section v-if="offeredUpdate" class="update" role="status">
+        <p class="update-title">{{ t('update_out', { version: offeredUpdate.version }) }}</p>
+        <p class="update-hint">{{ updating ? t('update_downloading') : t('update_hint') }}</p>
+        <div class="update-actions">
+          <button
+            v-if="status.can_install_update"
+            type="button"
+            class="btn btn-primary"
+            :disabled="updating"
+            @click="installUpdate"
+          >
+            {{ t('install_update') }}
+          </button>
+          <a
+            v-if="!status.can_install_update || updateFailed"
+            :href="offeredUpdate.url"
+            target="_blank"
+            rel="noopener"
+          >{{ t('get_it') }}</a>
+          <button v-if="!updating" type="button" class="btn later" @click="postponeUpdate">{{ t('update_later') }}</button>
+        </div>
+      </section>
+
       <details class="card" :open="isOpen('units')" @toggle="rememberSection('units', $event)">
         <summary><h2>{{ t('section_units') }}</h2></summary>
         <ChoiceInput :label="t('screen_language')" v-model="settings.units.language" :options="languageOptions" />
@@ -737,19 +786,6 @@ onBeforeUnmount(() => {
         <p v-if="photo?.author" class="credit">
           {{ t('credit_by') }} <a :href="photo.author_url" target="_blank" rel="noopener">{{ photo.author }}</a> {{ t('credit_on') }}
         </p>
-        <div v-if="status?.update" class="update">
-          <span>{{ t('update_out', { version: status.update.version }) }}</span>
-          <button
-            v-if="status.can_install_update"
-            type="button"
-            class="btn btn-primary"
-            :disabled="updating"
-            @click="installUpdate"
-          >
-            {{ t('install_update') }}
-          </button>
-          <a v-else :href="status.update.url" target="_blank" rel="noopener">{{ t('get_it') }}</a>
-        </div>
         <div class="footer-actions">
           <button class="btn" @click="resetSettings">{{ t('reset_defaults') }}</button>
           <button class="btn unpair" @click="unpair">{{ t('unpair_this') }}</button>
@@ -845,17 +881,47 @@ onBeforeUnmount(() => {
   color: var(--muted);
 }
 
+/* The offer of a new release: the first thing on the panel until it is taken or put off. */
 .update {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 0.5rem 1rem;
   background: var(--surface);
   color: var(--ink);
-  border-radius: 10px;
-  padding: 0.6rem 0.9rem;
-  margin-bottom: 1rem;
+  border-radius: 14px;
+  padding: 1.25rem;
+  margin-bottom: 1.5rem;
+  box-shadow: 0 1px 0 var(--line);
+}
+
+.update p {
+  margin: 0;
+}
+
+.update-title {
+  font-family: var(--serif);
+  font-size: 1.6rem;
+  line-height: 1.15;
+}
+
+.update .update-hint {
+  color: var(--muted);
+  margin-top: 0.35rem;
+}
+
+.update-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+  margin-top: 1rem;
+}
+
+.update-actions a {
+  color: var(--ink);
+}
+
+.update-actions .later {
+  background: transparent;
+  color: var(--muted);
+  padding-inline: 0;
 }
 
 footer .version {
