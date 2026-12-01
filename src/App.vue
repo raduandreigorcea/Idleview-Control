@@ -589,6 +589,9 @@ const listen = () => {
         loadLibrary()
       } else if (data.type === 'update-progress') {
         updateProgress(data)
+      } else if (data.type === 'update-found' && status.value) {
+        // The screen found a release after this panel loaded its status.
+        status.value = { ...status.value, update: data.update }
       } else if (data.type === 'settings-updated' && !needsToken.value && data.origin !== clientId) {
         loadSettings()
       }
@@ -962,7 +965,12 @@ h1 {
   left: 50%;
   bottom: max(1rem, env(safe-area-inset-bottom));
   transform: translateX(-50%);
+  /* A fixed box at left: 50% only gets the other half of the screen to grow into, so
+     it wrapped at half width. max-content lets it take the text's width, up to the
+     screen's. */
+  width: max-content;
   max-width: calc(100vw - 2rem);
+  box-sizing: border-box;
   padding: 0.75rem 1.25rem;
   border-radius: 999px;
   background: var(--success);
